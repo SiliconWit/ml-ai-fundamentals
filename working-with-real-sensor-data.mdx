@@ -652,7 +652,7 @@ Of the 179 hours that really were within 24 hours of a failure, the model flagge
 The flag is advice for the person who plans maintenance, and it is sometimes wrong. The limit that stops the pump at once on high temperature stays a plain fixed rule in the pump controller.
 
 :::tip[Instrument it]
-Much "bad data" starts before the data file: a sensor mounted differently, a loose cable. Cleaning cannot fully repair it. Mount the [sensor the same way each time](/education/sensor-actuator-interfacing-stm32/) and record over the full range of real conditions. A model trained on readings that match the field is one you can [deploy](/education/iot-systems/) and check as it reports live.
+Much bad data starts before the data file: a sensor mounted differently, a loose cable, a probe in the sun. Cleaning cannot fully repair it. Mount the sensor the same way each time (the same bracket, the same axis, an SHT31 always in a shield away from walls) and record over the full range of real conditions, including nights, cold starts and full load. A model trained on readings that match the field can be deployed and checked as it reports live; real records such as the live readings at [siliconwit.io/public-devices](https://siliconwit.io/public-devices) are good practice data.
 :::
 
 ## Key Takeaways
