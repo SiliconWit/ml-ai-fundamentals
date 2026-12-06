@@ -655,6 +655,98 @@ The flag is advice for the person who plans maintenance, and it is sometimes wro
 Much bad data starts before the data file: a sensor mounted differently, a loose cable, a probe in the sun. Cleaning cannot fully repair it. Mount the sensor the same way each time (the same bracket, the same axis, an SHT31 always in a shield away from walls) and record over the full range of real conditions, including nights, cold starts and full load. A model trained on readings that match the field can be deployed and checked as it reports live; real records such as the live readings at [siliconwit.io/public-devices](https://siliconwit.io/public-devices) are good practice data.
 :::
 
+## Practice problems
+
+Each problem uses the ideas of this lesson on a real sensor: filling a gap, the z-score test for spikes and its weak point, and rolling features with a split by time.
+
+### Problem 1: A gap in a cold room log
+
+A cold room's temperature logger lost its radio link for three hours, and the file holds `NaN` for 10:00, 11:00 and 12:00. A model uses the 6 hour mean of the temperature at 14:00 as one of its features. The air temperature changes smoothly.
+
+**Given:**
+- Hourly readings from 08:00 to 14:00 (°C): 4.0, 4.2, NaN, NaN, NaN, 5.0, 5.1
+- Option A: linear interpolation; option B: forward fill; option C: drop the empty rows
+- The 6 hour mean at 14:00 uses the readings from 09:00 to 14:00
+
+**Find:** the filled values under A and B, and the 6 hour mean at 14:00 under A, B and C.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Interpolation.** The line from 4.2 °C at 09:00 to 5.0 °C at 13:00 rises 0.2 °C per hour, so the gap is filled with 4.4, 4.6 and 4.8 °C. ✅
+
+2. **Forward fill.** The last known value, 4.2 °C, is repeated three times. ✅
+
+3. **6 hour means.** A: $(4.2 + 4.4 + 4.6 + 4.8 + 5.0 + 5.1)/6 = 4.68$ °C. B: $(4.2 \times 4 + 5.0 + 5.1)/6 = 4.48$ °C. C: only three real readings remain in the window, $(4.2 + 5.0 + 5.1)/3 = 4.77$ °C. The same fills and means in NumPy (`np.interp` and a running mean) give these values. ✅
+
+4. **Answer and check.** <span data-check="4.68" data-unit="°C" data-label="6 hour mean, interpolation" /> <span data-check="4.48" data-unit="°C" data-label="6 hour mean, forward fill" /> <span data-check="4.77" data-unit="°C" data-label="6 hour mean, rows dropped" /> Interpolation gives 4.68 °C, a value between the other two. Check: the room was warming during the gap, so forward fill holds the temperature too low and pulls the mean down by 0.2 °C; dropping the rows leaves a "6 hour" mean made of three readings. For a quantity that changes smoothly, interpolate short gaps, as this lesson says. ✅
+
+</Steps>
+
+</details>
+
+### Problem 2: Why a short z-score window misses a pump vibration spike
+
+A pump's accelerometer sends 10 readings in a burst. One of them is a spike of 12.0 g from electrical noise on the cable. The firmware marks a reading as a spike when its z-score, computed on the same 10 readings, is above 3.
+
+**Given:**
+- Readings (g): 2.0, 2.1, 1.9, 2.0, 2.2, 1.9, 12.0, 2.1, 2.0, 1.8
+- Standard deviation that divides by $n$, as `np.std` does
+- For one outlier among $n$ readings, its z-score can never exceed $\sqrt{n - 1}$
+
+**Find:** the mean, the standard deviation and the z-score of the spike, the largest z-score possible here, and the z-score of the spike against the mean and standard deviation of the 9 other readings.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Mean and spread.** The readings add to 30.0 g, so the mean is 3.0 g. The standard deviation is 3.002 g, against 0.115 g for the 9 normal readings alone. ✅
+
+2. **z-score of the spike.** $(12.0 - 3.0)/3.002 = 2.998$. It is not above 3, so the spike passes the test. ✅
+
+3. **The limit.** $\sqrt{10 - 1} = 3$. However large the spike, its z-score in this window stays below 3: a spike of 100 g gives 2.99998. The spike lifts the mean and the standard deviation along with it. ✅
+
+4. **Against the clean readings.** The other 9 readings have mean 2.0 g and standard deviation 0.115 g, so $z = (12.0 - 2.0)/0.115 = 86.6$. ✅
+
+5. **Answer and check.** <span data-check="3.0" data-unit="g" data-label="Mean of the burst" /> <span data-check="3.002" data-unit="g" data-label="Standard deviation of the burst" /> <span data-check="2.998" data-unit="" data-label="z-score of the spike" /> <span data-check="86.6" data-unit="" data-label="z-score against the clean readings" /> In a window of 10 readings the 3-sigma test cannot mark a single spike at all. Against the spread of normal readings the spike is 87 standard deviations out. Check: this is the warning of this lesson, "the spikes spoil the measure that finds them", taken to its limit. Compute the mean and spread from a longer, clean history (or use the median and the MAD), and keep the spike test in the firmware, where it can reject the reading at once. ✅
+
+</Steps>
+
+</details>
+
+### Problem 3: Trend features for a pump bearing
+
+A pump's hourly vibration readings rise over the last eight hours. The model needs three features at the latest hour: the 6 hour mean, the change over 1 hour, and the ratio of the 6 hour mean to the weekly mean. The full record has 4,980 hours and must be split by time for training and testing.
+
+**Given:**
+- Last 8 hourly readings, oldest first (g): 2.1, 2.0, 2.2, 2.3, 2.5, 2.6, 2.8, 3.0
+- Weekly (168 hour) mean: 2.15 g
+- Split: the first 80% of the hours for training, the last 20% for testing
+
+**Find:** the 6 hour mean at the latest hour and one hour earlier, the 1 hour change, the ratio to the weekly mean, and the sizes of the training and test sets.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **6 hour mean now.** The last six readings: $(2.2 + 2.3 + 2.5 + 2.6 + 2.8 + 3.0)/6 = 15.4/6 = 2.567$ g. ✅
+
+2. **One hour earlier.** $(2.0 + 2.2 + 2.3 + 2.5 + 2.6 + 2.8)/6 = 2.400$ g. The 6 hour mean rose by 0.167 g in one hour. ✅
+
+3. **Change and ratio.** 1 hour change: $3.0 - 2.8 = 0.2$ g. Ratio: $2.567/2.15 = 1.194$. A running mean in NumPy gives the same values. ✅
+
+4. **Split by time.** $0.8 \times 4980 = 3984$ hours for training (hours 0 to 3983), and the last 996 hours for testing. ✅
+
+5. **Answer and check.** <span data-check="2.567" data-unit="g" data-label="6 hour mean now" /> <span data-check="0.2" data-unit="g" data-label="1 hour change" /> <span data-check="1.194" data-unit="" data-label="Ratio to the weekly mean" /> <span data-check="3984" data-unit="hours" data-label="Training hours" /> <span data-check="996" data-unit="hours" data-label="Test hours" /> The recent hours run 19% above the week, and still rising: a trend that no single reading shows. Check: the 6 hour means now and an hour ago share five readings, which is why a random split would leak: the model would have seen almost the same row in training. The split by time keeps 996 test hours, the same count as the program of this lesson. ✅
+
+</Steps>
+
+</details>
+
 ## Key Takeaways
 
 <InArticleAd />
