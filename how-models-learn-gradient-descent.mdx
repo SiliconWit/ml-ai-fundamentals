@@ -724,6 +724,110 @@ print("gradient downhill to the minimum (black X).")
 
 Gradient descent and the exact method agree to six decimal places: $w = 3.0350$ and $b = 6.9283$.
 
+## Practice problems
+
+Each problem uses the ideas of this lesson on a real measurement: the MSE gradients and one update, the learning rate that keeps the loop stable, and the difference between batch and stochastic steps.
+
+### Problem 1: One step of gradient descent on a motor current model
+
+A conveyor motor's current rises with its load, and a model $\hat{y} = wx + b$ should predict the current from the load. Four readings from a clamp meter are the training data. The loop starts from $w = 0$ and $b = 0$.
+
+**Given:**
+- Load $x$ (kW): 1, 2, 3, 4
+- Current $y$ (A): 3.0, 5.1, 6.9, 9.0
+- Start $w = 0$, $b = 0$; learning rate $\eta = 0.05$
+- $\partial \text{MSE}/\partial w = (-2/n)\sum x_i(y_i - \hat{y}_i)$, $\partial \text{MSE}/\partial b = (-2/n)\sum (y_i - \hat{y}_i)$
+
+**Find:** the loss at the start, the two gradients, the new $w$ and $b$, and the loss after one step.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Start.** Every prediction is 0, so each miss equals the reading. $\text{MSE} = (3.0^2 + 5.1^2 + 6.9^2 + 9.0^2)/4 = 163.62/4 = 40.905$ A². ✅
+
+2. **Gradients.** $\sum x_i y_i = 3.0 + 10.2 + 20.7 + 36.0 = 69.9$ and $\sum y_i = 24.0$, so
+
+   $$\frac{\partial \text{MSE}}{\partial w} = \frac{-2}{4} \times 69.9 = -34.95, \qquad \frac{\partial \text{MSE}}{\partial b} = \frac{-2}{4} \times 24.0 = -12.0$$
+
+   Both are negative: the predictions are too low, so both numbers must rise. ✅
+
+3. **Update.** $w = 0 - 0.05 \times (-34.95) = 1.7475$ A/kW and $b = 0 - 0.05 \times (-12.0) = 0.60$ A. ✅
+
+4. **New loss.** The predictions are now 2.35, 4.10, 5.84 and 7.59 A, and the MSE is 1.136 A². ✅
+
+5. **Answer and check.** <span data-check="40.905" data-unit="A²" data-label="Loss at the start" /> <span data-check="-34.95" data-unit="" data-label="Gradient for w" /> <span data-check="1.7475" data-unit="A/kW" data-label="w after one step" /> <span data-check="0.60" data-unit="A" data-label="b after one step" /> <span data-check="1.136" data-unit="A²" data-label="Loss after one step" /> One step lowers the loss from 40.9 to 1.14 A². Check: the least-squares line for these readings (`np.polyfit`) is $w = 1.98$, $b = 1.05$, so $w$ has moved most of the way and $b$ much less. This is the narrow valley of this lesson: with unscaled $x$, the loss is steeper in $w$ than in $b$. ✅
+
+</Steps>
+
+</details>
+
+### Problem 2: The largest safe learning rate for a flow meter gain
+
+A pulse flow meter on a water tank inlet needs its gain: litres per thousand pulses. The model is $\hat{y} = wx$ with no intercept. For this model the error of $w$ after each step is the error before it times $(1 - 2\eta \overline{x^2})$, where $\overline{x^2}$ is the mean of the squared inputs.
+
+**Given:**
+- Pulses $x$ (thousands): 2, 4, 6, 8
+- Volume $y$ (L): 4.1, 8.0, 12.2, 15.9
+- Start $w = 0$; learning rates to compare: 0.01 and 0.04
+
+**Find:** $\overline{x^2}$, the best gain $w^*$, the largest learning rate for which the loop settles, and the number of steps at $\eta = 0.01$ until the error of $w$ is below 1%.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Mean square input.** $\overline{x^2} = (4 + 16 + 36 + 64)/4 = 30$. ✅
+
+2. **Best gain.** Setting the gradient to zero gives $w^* = \sum x_i y_i / \sum x_i^2 = 240.6/120 = 2.005$ L per thousand pulses. ✅
+
+3. **Stability.** The loop settles only if $|1 - 2\eta \times 30| < 1$, that is $\eta < 1/30 = 0.0333$. ✅
+
+4. **At η = 0.01.** The factor is $1 - 2 \times 0.01 \times 30 = 0.4$, so the error is 40%, 16%, 6.4%, 2.6%, 1.02% and 0.41% of $w^*$ after steps 1 to 6. Running the loop gives exactly these values. The error first falls below 1% at step 6. ✅
+
+5. **At η = 0.04.** The factor is $1 - 2.4 = -1.4$: each step jumps past $w^*$ and lands 1.4 times further away. The loop gives errors of 140%, 196%, 274% and so on, growing without end. ✅
+
+6. **Answer and check.** <span data-check="30" data-unit="" data-label="Mean of the squared inputs" /> <span data-check="2.005" data-unit="L per thousand pulses" data-label="Best gain" /> <span data-check="0.0333" data-unit="" data-label="Largest stable learning rate" /> <span data-check="6" data-unit="steps" data-label="Steps to an error below 1% at 0.01" /> The learning rate must stay below 0.033; at 0.01 the gain is within 1% after 6 steps. Check: $\eta = 1/60 = 0.0167$ makes the factor 0, the fastest possible, and 0.04 is above the limit, which matches the overshoot of a controller gain set too high. If the pulses were counted in single pulses, not thousands, $\overline{x^2}$ would be a million times larger and the limit a million times smaller, which is why features are scaled. ✅
+
+</Steps>
+
+</details>
+
+### Problem 3: Batch and stochastic steps on a solar inverter's data
+
+A model $\hat{y} = wx + b$ predicts a solar inverter's output from irradiance. Training is part way through, at $w = 40$ and $b = 2$. Compare one batch step with stochastic steps that use one reading, and with a mini-batch of two.
+
+**Given:**
+- Irradiance $x$ (kW/m²): 0.2, 0.5, 0.8, 1.0
+- Output $y$ (kW): 9, 24, 39, 48
+- $w = 40$ kW per kW/m², $b = 2$ kW, $\eta = 0.1$
+- For one reading the gradients are $-2x_i(y_i - \hat{y}_i)$ and $-2(y_i - \hat{y}_i)$
+
+**Find:** the loss now, and the new $w$, $b$ and loss after a batch step, after a stochastic step on reading 3, after a stochastic step on reading 1, and after a mini-batch step on readings 1 and 4.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Now.** Predictions 10, 22, 34, 42 kW; misses −1, 2, 5, 6 kW; loss $(1 + 4 + 25 + 36)/4 = 16.5$ kW². ✅
+
+2. **Batch step.** Gradients $-2 \times (-0.2 + 1.0 + 4.0 + 6.0)/4 = -5.4$ and $-2 \times 12/4 = -6.0$. New $w = 40.54$, $b = 2.60$, loss 10.89 kW². ✅
+
+3. **Stochastic step on reading 3.** Gradients $-2 \times 0.8 \times 5 = -8.0$ and $-2 \times 5 = -10.0$. New $w = 40.80$, $b = 3.00$, loss 8.49 kW². ✅
+
+4. **Stochastic step on reading 1.** Gradients $-2 \times 0.2 \times (-1) = 0.4$ and $-2 \times (-1) = 2.0$, both positive: this reading asks for lower numbers. New $w = 39.96$, $b = 1.80$, loss 17.97 kW², worse than before. ✅
+
+5. **Mini-batch on readings 1 and 4.** Gradients $-2 \times (-0.2 + 6.0)/2 = -5.8$ and $-2 \times 5/2 = -5.0$. New $w = 40.58$, $b = 2.50$, loss 11.14 kW². ✅
+
+6. **Answer and check.** <span data-check="16.5" data-unit="kW²" data-label="Loss now" /> <span data-check="10.89" data-unit="kW²" data-label="Loss after the batch step" /> <span data-check="8.49" data-unit="kW²" data-label="Loss after the step on reading 3" /> <span data-check="17.97" data-unit="kW²" data-label="Loss after the step on reading 1" /> <span data-check="11.14" data-unit="kW²" data-label="Loss after the mini-batch step" /> The batch step always goes downhill. A stochastic step can go further downhill (reading 3) or uphill (reading 1), depending on the one reading it sees; the mini-batch lands close to the batch step. Check: averaged over all four readings, the stochastic gradients equal the batch gradient, so over many steps the noisy path still goes down, as in the zig-zag of this lesson. ✅
+
+</Steps>
+
+</details>
+
 ## Key takeaways
 
 <InArticleAd />
