@@ -479,6 +479,96 @@ Here the balanced model raises the recall on defective boards from 0.767 to 0.86
 You can also add copies of the rare examples (oversampling), use fewer of the common ones (undersampling), or move the decision threshold. For small data sets, class weights and the threshold are the simplest.
 </Card>
 
+## Practice problems
+
+Each problem uses the ideas of this lesson on a real machine: the sigmoid and the log loss, the confusion matrix with precision and recall, and the choice of the threshold.
+
+### Problem 1: The probability that a pump bearing is failing
+
+A logistic regression model watches a pump bearing through two sensors: the vibration velocity (mm/s RMS) and the bearing housing temperature (°C). Its weighted sum and the sigmoid give the probability that the bearing is failing. Two readings arrive: one from a pump that later needed a new bearing, and one from a healthy pump.
+
+**Given:**
+- $z = -12.0 + 1.5 \times \text{vibration} + 0.10 \times \text{temperature}$, and $p = 1/(1 + e^{-z})$
+- Reading 1 (failing bearing): 4.2 mm/s, 68 °C
+- Reading 2 (healthy bearing): 2.5 mm/s, 55 °C
+- Threshold 0.5; log loss for one reading: $-\ln p$ if it is failing, $-\ln(1-p)$ if it is healthy
+
+**Find:** $z$ and $p$ for each reading, the decision of the model, and the log loss of each reading.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Reading 1.** $z = -12.0 + 1.5 \times 4.2 + 0.10 \times 68 = -12.0 + 6.3 + 6.8 = 1.10$, and $p = 1/(1 + e^{-1.10}) = 0.750$. This is above 0.5, so the model says "failing". ✅
+
+2. **Reading 2.** $z = -12.0 + 3.75 + 5.5 = -2.75$, and $p = 1/(1 + e^{2.75}) = 0.060$. The model says "healthy". ✅
+
+3. **Log loss.** Reading 1 is failing: $-\ln 0.750 = 0.287$. Reading 2 is healthy: $-\ln(1 - 0.060) = 0.062$. Both answers are right, so both losses are small. ✅
+
+4. **Answer and check.** <span data-check="0.750" data-unit="" data-label="Probability, reading 1" /> <span data-check="0.060" data-unit="" data-label="Probability, reading 2" /> <span data-check="0.287" data-unit="" data-label="Log loss, reading 1" /> <span data-check="0.062" data-unit="" data-label="Log loss, reading 2" /> The model gives the failing bearing a probability of 0.75 and the healthy one 0.06, and decides correctly for both. Check: had reading 1 come from a healthy bearing, its loss would be $-\ln(1 - 0.750) = 1.387$, almost five times larger, which is how the log loss punishes a model that is confident and wrong. ✅
+
+</Steps>
+
+</details>
+
+### Problem 2: Judging a motor overcurrent fault model
+
+A model checks each hour of a conveyor motor's current and flags hours that come before a winding fault. Over 1,000 test hours the maintenance records show 40 real fault hours. The model's report gives the four counts of the confusion matrix.
+
+**Given:**
+- TP = 30 (fault hours flagged), FN = 10 (fault hours missed)
+- FP = 15 (normal hours flagged), TN = 945 (normal hours passed)
+
+**Find:** the accuracy, precision, recall and F1 score, and the accuracy of a model that never flags anything.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Accuracy.** $(30 + 945)/1000 = 0.975$. ✅
+
+2. **Precision.** Of the $30 + 15 = 45$ flagged hours, 30 were real: $30/45 = 0.667$. ✅
+
+3. **Recall.** Of the $30 + 10 = 40$ fault hours, 30 were flagged: $30/40 = 0.750$. ✅
+
+4. **F1 score.** $2 \times 0.667 \times 0.750/(0.667 + 0.750) = 0.706$. scikit-learn's `precision_score`, `recall_score` and `f1_score` on 1,000 labels built from these counts give the same values. ✅
+
+5. **Answer and check.** <span data-check="0.975" data-unit="" data-label="Accuracy" /> <span data-check="0.667" data-unit="" data-label="Precision" /> <span data-check="0.750" data-unit="" data-label="Recall" /> <span data-check="0.706" data-unit="" data-label="F1 score" /> <span data-check="0.960" data-unit="" data-label="Accuracy of a model that never flags" /> The model is 97.5% accurate, but it misses one fault hour in four, and one flag in three is a false alarm. Check: a model that always says "normal" is right for the 960 normal hours, an accuracy of 0.960, only 1.5 points below this model, and it catches nothing. With faults this rare, judge the model by its precision and recall. ✅
+
+</Steps>
+
+</details>
+
+### Problem 3: Choosing the alarm threshold for cold room compressors
+
+A model gives each compressor in a group of cold rooms a probability of failure within the next week. The maintenance lead wants to catch at least 3 of every 4 failing compressors (recall at least 0.75), with as few needless visits as possible. Ten compressors were followed for a week to choose the threshold.
+
+**Given:**
+- Probabilities of the 4 compressors that failed: 0.92, 0.71, 0.44, 0.33
+- Probabilities of the 6 that did not fail: 0.62, 0.38, 0.35, 0.21, 0.08, 0.04
+- Candidate thresholds: 0.5, 0.4, 0.3 (flag when $p$ is at or above the threshold)
+
+**Find:** the precision and recall at each threshold, and the threshold to use.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Threshold 0.5.** Flagged: 0.92, 0.71 (failed) and 0.62 (did not). TP = 2, FP = 1, FN = 2. Precision $2/3 = 0.667$, recall $2/4 = 0.50$. ✅
+
+2. **Threshold 0.4.** The compressor at 0.44 is added. TP = 3, FP = 1, FN = 1. Precision $3/4 = 0.75$, recall $3/4 = 0.75$. ✅
+
+3. **Threshold 0.3.** The compressors at 0.38, 0.35 and 0.33 are added. TP = 4, FP = 3, FN = 0. Precision $4/7 = 0.571$, recall $4/4 = 1.00$. scikit-learn's `precision_score` and `recall_score` on the ten labels give the same values at all three thresholds. ✅
+
+4. **Answer and check.** <span data-check="0.50" data-unit="" data-label="Recall at 0.5" /> <span data-check="0.75" data-unit="" data-label="Recall at 0.4" /> <span data-check="0.75" data-unit="" data-label="Precision at 0.4" /> <span data-check="0.571" data-unit="" data-label="Precision at 0.3" /> Use 0.4: it is the highest threshold that meets the recall target, with 1 needless visit. At 0.3 every failing compressor is caught, at the cost of 3 needless visits. Check: lowering the threshold never lowers the recall and usually lowers the precision, as this lesson shows. With 10 compressors each number moves in large steps, so confirm the threshold on a larger group before you rely on it. ✅
+
+</Steps>
+
+</details>
+
 ## Key takeaways
 
 <InArticleAd />
