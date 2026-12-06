@@ -535,6 +535,100 @@ The whole method as one flow, from raw data to a model you can use:
   the model is ready to use
 ```
 
+## Practice problems
+
+Each problem uses the ideas of this lesson on a real site: the least-squares fit, the measures RMSE, MAE and $R^2$, and a cyclic feature made from the hour.
+
+### Problem 1: Predicting a solar site's output from irradiance
+
+A small solar site has a pyranometer beside its panels, and the inverter reports the power it delivers. Five readings at midday on clear days cover the range of irradiance. The operator wants a rule that gives the expected output for any irradiance, so that a low reading can be flagged as soiling or a fault.
+
+**Given:**
+- Irradiance $G$ (W/m²): 200, 400, 600, 800, 1000
+- Output $P$ (kW): 9.5, 20.8, 30.2, 41.5, 49.0
+- Least-squares slope $w = \sum (G_i - \bar{G})(P_i - \bar{P}) \,/\, \sum (G_i - \bar{G})^2$, intercept $b = \bar{P} - w\bar{G}$
+
+**Find:** the slope and intercept, $R^2$ on these readings, and the expected output at 700 W/m².
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Means and sums.** $\bar{G} = 600$ W/m² and $\bar{P} = 30.2$ kW. The sums are $\sum (G_i - \bar{G})(P_i - \bar{P}) = 19\,940$ and $\sum (G_i - \bar{G})^2 = 400\,000$. ✅
+
+2. **Slope and intercept.** The fitted line is
+
+   $$w = \frac{19\,940}{400\,000} = 0.04985 \ \text{kW per W/m²}, \qquad b = 30.2 - 0.04985 \times 600 = 0.29 \ \text{kW}$$
+
+   scikit-learn's `LinearRegression` on the same five readings gives the same two numbers. ✅
+
+3. **R-squared.** The residuals are −0.76, 0.57, 0.00, 1.33 and −1.14 kW, and their squares add to 3.97 kW². The squared distances from the mean output add to 997.98 kW². So $R^2 = 1 - 3.97/997.98 = 0.996$. ✅
+
+4. **Answer and check.** <span data-check="0.04985" data-unit="kW per W/m²" data-label="Slope" /> <span data-check="0.29" data-unit="kW" data-label="Intercept" /> <span data-check="0.996" data-unit="" data-label="R-squared" /> <span data-check="35.18" data-unit="kW" data-label="Expected output at 700 W/m²" /> The rule $P = 0.04985\,G + 0.29$ gives 35.18 kW at 700 W/m². Check: the site makes about 50 kW at 1000 W/m², so it is a 50 kW array, and the intercept is close to zero, as it should be with no sunlight. The residual at 1000 W/m² is the most negative: hot panels lose efficiency at full sun, so read a low reading there with care before you call it a fault. ✅
+
+</Steps>
+
+</details>
+
+### Problem 2: Scoring a cold room temperature forecast
+
+A model forecasts the air temperature of a cold room one hour ahead, so that the compressor can start early. Six test hours, which the model did not see in training, are compared with what the probe measured.
+
+**Given:**
+- Measured (°C): 3.8, 4.1, 4.6, 5.3, 4.9, 4.2
+- Predicted (°C): 3.9, 4.4, 4.5, 4.8, 5.0, 4.3
+
+**Find:** the MSE, RMSE, MAE and $R^2$ on these six hours.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Residuals.** Measured minus predicted: −0.1, −0.3, 0.1, 0.5, −0.1, −0.1 °C. Their squares are 0.01, 0.09, 0.01, 0.25, 0.01 and 0.01 °C², which add to 0.38 °C². ✅
+
+2. **MSE and RMSE.** $\text{MSE} = 0.38/6 = 0.0633$ °C², and $\text{RMSE} = \sqrt{0.0633} = 0.252$ °C. ✅
+
+3. **MAE.** The sizes of the misses add to 1.2 °C, so $\text{MAE} = 1.2/6 = 0.200$ °C. ✅
+
+4. **R-squared.** The mean measured value is 4.483 °C, and the squared distances from it add to 1.548 °C². So $R^2 = 1 - 0.38/1.548 = 0.755$. scikit-learn's `mean_squared_error`, `mean_absolute_error` and `r2_score` give the same values. ✅
+
+5. **Answer and check.** <span data-check="0.0633" data-unit="°C²" data-label="MSE" /> <span data-check="0.252" data-unit="°C" data-label="RMSE" /> <span data-check="0.200" data-unit="°C" data-label="MAE" /> <span data-check="0.755" data-unit="" data-label="R-squared" /> The forecast misses by about 0.2 to 0.25 °C and explains about three quarters of the variation. Check: the RMSE is larger than the MAE because one miss of 0.5 °C counts four times as much as a miss of 0.25 °C after squaring. Most of the MSE (0.25 of 0.38) comes from that single hour, so look at what happened then, for example a door left open. ✅
+
+</Steps>
+
+</details>
+
+### Problem 3: Finding the warmest hour from a fitted daily wave
+
+An office building's indoor temperature model uses the hour as two features, $\sin(2\pi h/24)$ and $\cos(2\pi h/24)$. With the other features held at their usual values, the fitted model reduces to the rule below. The facility manager wants to know when the building is warmest, to plan the start of cooling.
+
+**Given:**
+- $T(h) = 22.0 - 1.2\sin(2\pi h/24) - 1.6\cos(2\pi h/24)$ °C, with $h$ in hours from midnight
+- A weighted sum $a\sin\theta + c\cos\theta$ has its largest value $\sqrt{a^2 + c^2}$ at the angle $\theta$ whose sine is $a/\sqrt{a^2+c^2}$ and whose cosine is $c/\sqrt{a^2+c^2}$ (in code, `np.arctan2(a, c)`)
+
+**Find:** the size of the daily swing, the hour of the warmest temperature and its value, and the temperatures predicted at hours 23 and 0.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Amplitude.** $a = -1.2$, $c = -1.6$, so $\sqrt{1.2^2 + 1.6^2} = 2.0$ °C above and below 22.0 °C. ✅
+
+2. **Peak angle.** Both the sine and the cosine of the peak angle are negative, so it lies between 180° and 270°: `np.arctan2(-1.2, -1.6)` gives −143.13°, which is 216.87°. ✅
+
+3. **Peak hour.** $h = 216.87/360 \times 24 = 14.46$ h, about 14:27. There $T = 22.0 + 2.0 = 24.0$ °C. A search over a fine grid of hours gives the same peak, and the lowest value, 20.0 °C, 12 hours later at about 02:27. ✅
+
+4. **Midnight.** At $h = 0$: $T = 22.0 - 1.6 = 20.40$ °C. At $h = 23$: $\sin = -0.259$, $\cos = 0.966$, so $T = 22.0 + 0.311 - 1.545 = 20.77$ °C. ✅
+
+5. **Answer and check.** <span data-check="2.0" data-unit="°C" data-label="Amplitude of the daily wave" /> <span data-check="14.46" data-unit="h" data-label="Hour of the warmest temperature" /> <span data-check="24.0" data-unit="°C" data-label="Warmest temperature" /> <span data-check="20.77" data-unit="°C" data-label="Predicted at hour 23" /> <span data-check="20.40" data-unit="°C" data-label="Predicted at hour 0" /> The building is warmest at about 14:30, at 24.0 °C, so cooling should start before then. Check: hours 23 and 0 are one hour apart, and the model gives them close values (20.77 and 20.40 °C) because their points on the 24 hour clock are only 0.261 apart. With the raw hour as a feature, they would be 23 units apart and a straight-line rule would treat them as opposite ends of the day. ✅
+
+</Steps>
+
+</details>
+
 ## Key takeaways
 
 <InArticleAd />
