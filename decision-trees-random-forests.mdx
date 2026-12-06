@@ -578,6 +578,101 @@ print("  4. Cross-validation gives a more reliable estimate than a single test s
 print("\nPlot saved as model_comparison.png")
 ```
 
+## Practice problems
+
+Each problem uses the ideas of this lesson on a real machine: the Gini impurity that chooses a question, the vote and the out-of-bag readings of a random forest, and the count of missed failures and false alarms.
+
+### Problem 1: The first question of a pump failure tree
+
+A maintenance team has 12 past readings from a cooling water pump: the vibration velocity, the bearing temperature, and whether the pump failed within a week. A decision tree must choose its first question. Two candidates are on the table: "is the vibration above 4.0 mm/s?" and "is the temperature above 70 °C?".
+
+**Given:**
+- Vibration (mm/s): 2.1, 2.8, 3.0, 3.5, 3.9, 2.5, 4.4, 4.8, 5.2, 4.6, 3.2, 4.3
+- Temperature (°C): 55, 72, 60, 74, 58, 65, 76, 71, 78, 62, 68, 66
+- Failed (1) or not (0): 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 1
+- Gini impurity of a group: $G = 1 - p_{\text{fail}}^2 - p_{\text{normal}}^2$
+
+**Find:** the Gini impurity of all 12 readings, the weighted impurity after each question, and the question the tree asks first.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **All readings.** 4 failures in 12: $G = 1 - (1/3)^2 - (2/3)^2 = 0.444$. ✅
+
+2. **Vibration above 4.0 mm/s.** Below: 7 readings, no failure, $G = 0$. Above: 5 readings (4.4, 4.8, 5.2, 4.6, 4.3), 4 failures, $G = 1 - 0.8^2 - 0.2^2 = 0.320$. Weighted: $(7 \times 0 + 5 \times 0.320)/12 = 0.133$. ✅
+
+3. **Temperature above 70 °C.** Below: 7 readings with 1 failure, $G = 1 - (1/7)^2 - (6/7)^2 = 0.245$. Above: 5 readings (72, 74, 76, 71, 78) with 3 failures, $G = 1 - 0.6^2 - 0.4^2 = 0.480$. Weighted: $(7 \times 0.245 + 5 \times 0.480)/12 = 0.343$. ✅
+
+4. **Confirm with code.** `DecisionTreeClassifier(max_depth=1)` on the 12 readings asks "vibration ≤ 4.10?", halfway between 3.9 and 4.3, which divides the readings exactly as the 4.0 mm/s question does. It reports the impurities 0.444, 0.0 and 0.320. ✅
+
+5. **Answer and check.** <span data-check="0.444" data-unit="" data-label="Gini impurity of all readings" /> <span data-check="0.133" data-unit="" data-label="Weighted Gini after the vibration question" /> <span data-check="0.343" data-unit="" data-label="Weighted Gini after the temperature question" /> The tree asks about vibration first: it lowers the impurity from 0.444 to 0.133, against 0.343 for temperature. Check: the vibration question leaves one group with no failure at all, and only one normal reading (4.6 mm/s) among the 5 above the limit. The hot reading of 72 °C that did not fail and the failure at 66 °C spoil the temperature question. ✅
+
+</Steps>
+
+</details>
+
+### Problem 2: A forest vote on a motor reading
+
+A random forest of 5 trees checks each reading of a ventilation fan motor. On one reading, three trees answer "failure" and two answer "normal". The forest was trained on 420 readings, and each tree drew its own random sample of 420 with replacement.
+
+**Given:**
+- Votes on the reading: failure, normal, failure, failure, normal
+- Suppose each tree is right 75% of the time, and the trees make their mistakes independently
+- Chance that one reading is left out of one tree's sample: $(1 - 1/420)^{420}$
+
+**Find:** the forest's answer and its share of votes, the chance that a majority of 5 trees is right, and the number of out-of-bag readings for each tree.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **The vote.** 3 of 5 trees say failure, so the forest answers "failure" with a vote share of 0.6. ✅
+
+2. **Chance the majority is right.** The forest is right when 3, 4 or 5 trees are right:
+
+   $$P = \binom{5}{3}0.75^3\,0.25^2 + \binom{5}{4}0.75^4\,0.25 + 0.75^5 = 0.264 + 0.396 + 0.237 = 0.896$$
+
+   ✅
+
+3. **Out-of-bag readings.** $(1 - 1/420)^{420} = 0.367$, close to $e^{-1} = 0.368$. So each tree leaves out about $0.367 \times 420 = 154$ readings. A simulation of 2,000 random samples of 420 gives a share of 0.3675, against the exact 0.3674. ✅
+
+4. **Answer and check.** <span data-check="0.6" data-unit="" data-label="Vote share for failure" /> <span data-check="0.896" data-unit="" data-label="Chance a majority of 5 trees is right" /> <span data-check="154" data-unit="readings" data-label="Out-of-bag readings per tree" /> Five trees that are each right 75% of the time give a majority that is right 89.6% of the time, if their mistakes are independent. Check: real trees trained on the same readings make some of the same mistakes, so the real gain is smaller. That is why each tree also sees only a random few features at each question: it makes the trees differ more. ✅
+
+</Steps>
+
+</details>
+
+### Problem 3: The more accurate model that costs more
+
+The tree and the forest of this lesson were tested on the same 180 readings, 27 of them before a failure. A missed failure means a breakdown and a lost production day; a false alarm means one inspection. The plant manager asks which model to run.
+
+**Given:**
+- Tree: 19 failures found, 8 missed, 4 false alarms, 149 normal readings passed
+- Forest: 16 failures found, 11 missed, 0 false alarms, 153 normal readings passed
+- Cost of a missed failure: USD 3,000; cost of a false alarm: USD 80
+
+**Find:** the accuracy, recall and cost of each model, and the cost of running no model at all.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Tree.** Accuracy $(19 + 149)/180 = 0.933$. Recall $19/27 = 0.704$. Cost: 8 missed failures at USD 3,000 and 4 false alarms at USD 80, which is USD 24,320. ✅
+
+2. **Forest.** Accuracy $(16 + 153)/180 = 0.939$. Recall $16/27 = 0.593$. Cost: 11 missed failures at USD 3,000, which is USD 33,000. ✅
+
+3. **No model.** Every reading passed as normal: accuracy $153/180 = 0.850$, recall 0, cost 27 missed failures at USD 3,000, which is USD 81,000. ✅
+
+4. **Answer and check.** <span data-check="0.933" data-unit="" data-label="Accuracy of the tree" /> <span data-check="0.939" data-unit="" data-label="Accuracy of the forest" /> <span data-check="24320" data-unit="USD" data-label="Cost with the tree" /> <span data-check="33000" data-unit="USD" data-label="Cost with the forest" /> Run the tree. The forest is more accurate by one reading, but it misses three more failures, and that costs USD 8,680 more on these 180 readings. Check: one missed failure costs as much as 37.5 inspections, so a model for this plant should be chosen by recall first. With the forest, a lower threshold on its vote would trade some false alarms for found failures. ✅
+
+</Steps>
+
+</details>
+
 ## Key Takeaways
 
 <InArticleAd />
