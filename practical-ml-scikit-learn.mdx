@@ -592,6 +592,98 @@ The `.joblib` file holds the scaler and the model together, so the wrong scaler 
 
 A saved model knows only the conditions in its training rows. After new equipment, or in a season the rows did not cover, check its predictions against fresh meter readings.
 
+## Practice problems
+
+Each problem uses the workflow of this lesson on a real site: the cost of a grid search with cross-validation, a fair comparison of models on the same folds, and the leakage that a scaler fitted on all the rows causes.
+
+### Problem 1: Planning a grid search for a chiller energy model
+
+A building's chiller energy model is a Gradient Boosting regressor trained on 1,000 hourly rows from its energy meter. Before you start the search, you want to know how many fits it runs, how many rows each fit sees, and how long it takes on the site's small server.
+
+**Given:**
+- 1,000 rows; 20% set aside as the test set
+- `GridSearchCV` with 5 folds and `refit=True` (one last fit on all the training rows)
+- Grid: `n_estimators` 100, 200, 300; `max_depth` 2, 3, 4, 5; `learning_rate` 0.05, 0.1
+- One fit takes about 0.8 s on the server
+- Alternative: `RandomizedSearchCV` with `n_iter=10`
+
+**Find:** the training rows, the rows each fit trains and scores on, the number of combinations and fits, the time, and the fits of the randomized search.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Training rows.** $1000 \times 0.8 = 800$ rows; the other 200 wait for the single final test. ✅
+
+2. **Rows for each fit.** Each fold holds $800/5 = 160$ rows. Each fit trains on the other 4 folds, 640 rows, and is scored on 160. `KFold(5)` on 800 rows gives these sizes. ✅
+
+3. **Combinations and fits.** $3 \times 4 \times 2 = 24$ combinations, each fitted 5 times: 120 fits, plus 1 refit, 121 in all. A grid search of the same shape on a small practice data set reports 24 parameter rows and 5 splits. ✅
+
+4. **Time.** $121 \times 0.8 = 96.8$ s, under 2 minutes. ✅
+
+5. **Answer and check.** <span data-check="640" data-unit="rows" data-label="Rows each fit trains on" /> <span data-check="24" data-unit="" data-label="Combinations" /> <span data-check="121" data-unit="fits" data-label="Fits of the grid search" /> <span data-check="96.8" data-unit="s" data-label="Time of the grid search" /> <span data-check="51" data-unit="fits" data-label="Fits of the randomized search" /> The grid search runs 121 fits in about 97 s. The randomized search tries 10 combinations: $10 \times 5 + 1 = 51$ fits, about 41 s. Check: one more hyperparameter with 3 values would make 72 combinations and 361 fits, nearly 5 minutes. Each added hyperparameter multiplies the cost, which is when randomized search is worth it. ✅
+
+</Steps>
+
+</details>
+
+### Problem 2: Comparing two models on the same folds for a solar site
+
+A solar site with a 50 kW array predicts its output from irradiance, panel temperature and a soiling index; its inverter limits the output to 35 kW. A Ridge model (scaler in a pipeline) and a random forest were scored by 5-fold cross-validation on the same 200 rows and the same folds (`KFold(5, shuffle=True, random_state=0)`).
+
+**Given:**
+- Ridge, R² on folds 1 to 5: 0.927, 0.935, 0.936, 0.916, 0.896
+- Random forest, R² on folds 1 to 5: 0.973, 0.963, 0.973, 0.955, 0.968
+- Standard deviation as `scores.std()` gives it (divide by 5)
+
+**Find:** the mean and standard deviation of each model's scores, the mean difference fold by fold, and the model to keep.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Ridge.** Mean $4.610/5 = 0.922$. Standard deviation 0.015. ✅
+
+2. **Random forest.** Mean $4.832/5 = 0.966$. Standard deviation 0.007. ✅
+
+3. **Fold by fold.** The forest is ahead on every fold: by 0.046, 0.028, 0.037, 0.039 and 0.072. The mean difference is $0.222/5 = 0.044$. ✅
+
+4. **Answer and check.** <span data-check="0.922" data-unit="" data-label="Mean R² of Ridge" /> <span data-check="0.015" data-unit="" data-label="Standard deviation, Ridge" /> <span data-check="0.966" data-unit="" data-label="Mean R² of the forest" /> <span data-check="0.007" data-unit="" data-label="Standard deviation, forest" /> <span data-check="0.044" data-unit="" data-label="Mean difference" /> Keep the random forest: it is ahead by 0.044 on average and on all five folds, which is about three times the spread of Ridge's scores. These numbers come from running `cross_val_score` on the practice data. Check: the inverter limit flattens the output above 35 kW, and a straight-line model cannot follow that bend, while trees can. Because both models saw the same folds, comparing fold by fold removes the luck of which rows fell into which fold. ✅
+
+</Steps>
+
+</details>
+
+### Problem 3: Leakage through the scaler on a pump temperature model
+
+A pump's bearing temperature is one input of a fault model. Six normal readings are in the training set. The test set holds two readings from a bearing that was failing. One engineer fits `StandardScaler` on all eight readings before the split; another fits it on the six training readings only, as a pipeline does.
+
+**Given:**
+- Training readings (°C): 41.2, 43.5, 39.8, 44.1, 42.0, 40.4
+- Test readings (°C): 55.0, 57.4
+- `StandardScaler` uses the mean and the standard deviation that divides by $n$
+
+**Find:** the mean and standard deviation each way, and the scaled value of the two test readings each way.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Training rows only.** Mean $251.0/6 = 41.83$ °C, standard deviation 1.556 °C. ✅
+
+2. **Scaled test readings.** $(55.0 - 41.83)/1.556 = 8.46$ and $(57.4 - 41.83)/1.556 = 10.00$. ✅
+
+3. **All eight rows.** Mean $363.4/8 = 45.43$ °C, standard deviation 6.394 °C. Scaled test readings: $(55.0 - 45.43)/6.394 = 1.50$ and $(57.4 - 45.43)/6.394 = 1.87$. `StandardScaler` fitted each way gives the same values. ✅
+
+4. **Answer and check.** <span data-check="41.83" data-unit="°C" data-label="Training mean" /> <span data-check="1.556" data-unit="°C" data-label="Training standard deviation" /> <span data-check="8.46" data-unit="" data-label="Scaled 55.0 °C, training scaler" /> <span data-check="1.50" data-unit="" data-label="Scaled 55.0 °C, scaler fitted on all rows" /> With the training scaler the failing bearing is 8 to 10 standard deviations above normal, far outside anything the model saw. With the scaler fitted on all rows it looks like 1.5 to 1.9, an ordinary warm day. Check: the two test readings pulled the mean up by 3.6 °C and the spread up four times, so the test rows changed the ruler that measures them. That is leakage, and a `Pipeline` prevents it. ✅
+
+</Steps>
+
+</details>
+
 ## The Reusable ML Template
 
 <InArticleAd />
