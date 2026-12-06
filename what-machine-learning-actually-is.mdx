@@ -392,6 +392,113 @@ print("\nPlots saved: overfitting_lab_fits.png, overfitting_lab_error_curve.png"
 
 Run the program and compare the three fits. In the table, the training error falls at every degree. The test error is lowest at degree 4 in this run and then climbs. When you see that, stop adding flexibility.
 
+## Practice problems
+
+Each problem uses the ideas of this lesson on a real machine: a model as a rule with adjustable numbers, the mean squared error as the score of a fit, and the test error as the judge of flexibility.
+
+### Problem 1: Choosing the numbers of a pump power rule
+
+A pump on a test bench runs at five flows, and an energy meter records the power it draws. Two technicians each read a straight-line rule from the plot, and their rules are close. The question is which numbers to keep, and whether a program can do better than both.
+
+**Given:**
+- Flow $Q$ (m³/h): 10, 20, 30, 40, 50
+- Power $P$ (kW): 3.1, 4.4, 6.2, 7.5, 9.3
+- Rule A: $P = 0.15Q + 1.5$; rule B: $P = 0.16Q + 1.4$
+- Least-squares slope $w = \sum (Q_i - \bar{Q})(P_i - \bar{P}) \,/\, \sum (Q_i - \bar{Q})^2$, intercept $b = \bar{P} - w\bar{Q}$
+
+**Find:** the MSE of rules A and B, the least-squares line and its MSE, and the predicted power at 35 m³/h.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Rule A.** The misses (measured minus predicted) are 0.1, −0.1, 0.2, 0.0 and 0.3 kW. Their squares add to 0.15, so the MSE is $0.15/5 = 0.030$ kW². ✅
+
+2. **Rule B.** The misses are 0.1, −0.2, 0.0, −0.3 and −0.1 kW. The squares again add to 0.15, so the MSE is also 0.030 kW². By this score the two rules are equally good. ✅
+
+3. **Least-squares line.** $\bar{Q} = 30$ m³/h and $\bar{P} = 6.1$ kW. The sums are $\sum (Q_i - \bar{Q})(P_i - \bar{P}) = 155$ and $\sum (Q_i - \bar{Q})^2 = 1000$, so
+
+   $$w = \frac{155}{1000} = 0.155 \ \text{kW per m³/h}, \qquad b = 6.1 - 0.155 \times 30 = 1.45 \ \text{kW}$$
+
+   ✅
+
+4. **Its MSE.** The misses are 0.10, −0.15, 0.10, −0.15 and 0.10 kW, and the MSE is 0.015 kW², half that of either rule from the plot. `np.polyfit(Q, P, 1)` gives the same slope and intercept. ✅
+
+5. **Answer and check.** <span data-check="0.030" data-unit="kW²" data-label="MSE of rule A" /> <span data-check="0.030" data-unit="kW²" data-label="MSE of rule B" /> <span data-check="0.155" data-unit="kW per m³/h" data-label="Least-squares slope" /> <span data-check="1.45" data-unit="kW" data-label="Least-squares intercept" /> <span data-check="0.015" data-unit="kW²" data-label="MSE of the least-squares line" /> <span data-check="6.88" data-unit="kW" data-label="Predicted power at 35 m³/h" /> The least-squares line $P = 0.155Q + 1.45$ predicts $0.155 \times 35 + 1.45 = 6.88$ kW at 35 m³/h. Check: 35 m³/h lies between the measured 30 and 40 m³/h, and 6.88 kW lies between 6.2 and 7.5 kW. The misses of the best line change sign along the flow, with no pattern, so a straight line suits this pump over this range. ✅
+
+</Steps>
+
+</details>
+
+### Problem 2: Training and test error of two cold room models
+
+After the door of a cold room closes, the air cools back towards 2 °C. A logger records the temperature every 2 minutes, and three more readings at odd minutes are kept back as a test set. Two models are fitted to the six training readings: a degree 2 polynomial (3 adjustable numbers) and a degree 5 polynomial (6 numbers, so it passes through every training point).
+
+**Given:**
+- Training readings at 0, 2, 4, 6, 8, 10 min (°C): 10.1, 6.5, 5.2, 4.1, 2.5, 2.3
+- Test readings at 1, 5, 9 min (°C): 8.3, 4.2, 2.8
+- Training MSE: degree 2, 0.137 °C²; degree 5, 0.000 °C²
+- Predictions at 1, 5, 9 min: degree 2, 8.40, 4.29, 2.45 °C; degree 5, 7.86, 4.72, 1.97 °C
+
+**Find:** the test MSE of each model, and which model to use.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Degree 2.** The misses are $8.3 - 8.40 = -0.10$, $4.2 - 4.29 = -0.09$ and $2.8 - 2.45 = 0.35$ °C, so
+
+   $$\text{MSE}_2 = \frac{0.10^2 + 0.09^2 + 0.35^2}{3} = \frac{0.1406}{3} = 0.047 \ \text{°C}^2$$
+
+   ✅
+
+2. **Degree 5.** The misses are $8.3 - 7.86 = 0.44$, $4.2 - 4.72 = -0.52$ and $2.8 - 1.97 = 0.83$ °C, so
+
+   $$\text{MSE}_5 = \frac{0.44^2 + 0.52^2 + 0.83^2}{3} = \frac{1.1529}{3} = 0.384 \ \text{°C}^2$$
+
+   ✅
+
+3. **Compare.** On the training readings the degree 5 curve wins (0.000 against 0.137 °C²). On the readings it has not seen, it loses by a factor of about 8. It bent through the noise of each training reading, and between the readings it swings away from the real cooling curve. ✅
+
+4. **Answer and check.** <span data-check="0.047" data-unit="°C²" data-label="Test MSE, degree 2" /> <span data-check="0.384" data-unit="°C²" data-label="Test MSE, degree 5" /> Use the degree 2 model: its test MSE is 0.047 °C² against 0.384 °C². Check: a training error of exactly zero from six noisy readings is itself a warning, because the logger noise (about 0.3 °C here) cannot vanish. A model that matches the noise has learned the noise. ✅
+
+</Steps>
+
+</details>
+
+### Problem 3: Reading an error table for a water tank level model
+
+An ultrasonic sensor on a draining water tank reads the level with noise of about 1.0 cm (standard deviation). Twenty readings are split at random into 12 for training and 8 for testing, and polynomials of degree 1, 2 and 9 are fitted to the level against time. The program prints the table below.
+
+**Given:**
+- Degree 1: training MSE 15.32 cm², test MSE 10.03 cm²
+- Degree 2: training MSE 0.60 cm², test MSE 1.40 cm²
+- Degree 9: training MSE 0.08 cm², test MSE 5.29 cm²
+- Sensor noise: $\sigma = 1.0$ cm, so even a perfect model has an MSE near $\sigma^2 = 1.0$ cm²
+
+**Find:** the training and test RMSE of each model, which model underfits, which overfits, and which to keep.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **RMSE.** The square root of each MSE gives a typical miss in centimetres (training, then test): degree 1, $\sqrt{15.32} = 3.91$ and $\sqrt{10.03} = 3.17$ cm; degree 2, $\sqrt{0.60} = 0.77$ and $\sqrt{1.40} = 1.18$ cm; degree 9, $\sqrt{0.08} = 0.28$ and $\sqrt{5.29} = 2.30$ cm. ✅
+
+2. **Degree 1 underfits.** Both errors are about 3 to 4 cm, three to four times the sensor noise. The level of a draining tank falls along a curve, and a line cannot follow it (high bias). More data would not help. ✅
+
+3. **Degree 9 overfits.** Its training RMSE of 0.28 cm is far below the 1.0 cm of sensor noise, which no honest model can beat, and its test RMSE is 8 times larger at 2.30 cm. It has learned the noise of the 12 training readings (high variance). ✅
+
+4. **Degree 2 fits.** Its test RMSE of 1.18 cm is close to the 1.0 cm noise, and its training and test errors are near each other. ✅
+
+5. **Answer and check.** <span data-check="3.17" data-unit="cm" data-label="Test RMSE, degree 1" /> <span data-check="1.18" data-unit="cm" data-label="Test RMSE, degree 2" /> <span data-check="2.30" data-unit="cm" data-label="Test RMSE, degree 9" /> <span data-check="0.28" data-unit="cm" data-label="Training RMSE, degree 9" /> Keep the degree 2 model: it misses by about 1.2 cm on new readings, close to the limit that the sensor sets. Check: the data was made from a quadratic draining curve with 1.0 cm of noise, so degree 2 is the right flexibility, and the table shows the two faults of the bias-variance tradeoff on either side of it. ✅
+
+</Steps>
+
+</details>
+
 ## Key takeaways
 
 <InArticleAd />
