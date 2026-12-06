@@ -491,6 +491,102 @@ The network gets 58 of the 60 test readings right. Its layout is the XOR network
                                        probabilities add to 1
 ```
 
+## Practice problems
+
+Each problem uses the ideas of this lesson on a real machine: the forward pass through a hidden ReLU layer, softmax with the cross-entropy loss, and one backpropagation step for a sigmoid neuron.
+
+### Problem 1: A tiny network for two tank level switches
+
+Two float switches on a water tank should always agree. The alarm must sound when exactly one of them is on (XOR). A network with 2 inputs, 2 hidden ReLU neurons and one sigmoid output has the hand-set weights below. Check that it gives the right answer for all four cases.
+
+**Given:**
+- Hidden neurons: $h_1 = \text{ReLU}(x_1 + x_2)$, $h_2 = \text{ReLU}(x_1 + x_2 - 1)$
+- Output: $a = \text{sigmoid}(6h_1 - 12h_2 - 3)$
+- Inputs $(x_1, x_2)$: (0, 0), (0, 1), (1, 0), (1, 1); targets 0, 1, 1, 0
+
+**Find:** the hidden values, the output for each case, and the MSE over the four cases.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Both off, (0, 0).** $h_1 = 0$, $h_2 = \text{ReLU}(-1) = 0$. $z = -3$, so $a = 1/(1 + e^{3}) = 0.047$. ✅
+
+2. **One on, (0, 1) or (1, 0).** $h_1 = 1$, $h_2 = \text{ReLU}(0) = 0$. $z = 6 - 3 = 3$, so $a = 0.953$. ✅
+
+3. **Both on, (1, 1).** $h_1 = 2$, $h_2 = 1$. $z = 12 - 12 - 3 = -3$, so $a = 0.047$. ✅
+
+4. **Loss.** Every output misses its target by 0.047, so $\text{MSE} = 0.0474^2 = 0.00225$. The same forward pass in NumPy, with the four cases as one (4, 2) matrix, gives the same outputs. ✅
+
+5. **Answer and check.** <span data-check="0.047" data-unit="" data-label="Output for (0, 0) and (1, 1)" /> <span data-check="0.953" data-unit="" data-label="Output for (0, 1) and (1, 0)" /> <span data-check="0.00225" data-unit="" data-label="MSE over the four cases" /> The network sounds the alarm (output above 0.5) for one switch on and stays quiet for both off or both on. Check: $h_2$ is zero unless both switches are on, and then its weight of −12 cancels the 12 that $h_1$ adds. That second line is what a single layer lacks. On the tank controller this rule is two comparisons, so it would run there as plain logic; the network only shows that it can learn such a rule. ✅
+
+</Steps>
+
+</details>
+
+### Problem 2: Softmax for the state of a compressor motor
+
+A network reads the temperature and vibration of a compressor motor and gives three raw scores, one each for normal, warning and critical. The technician's inspection found that the motor was in the warning state.
+
+**Given:**
+- Raw scores: normal 2.0, warning 0.5, critical −1.0
+- Softmax: $p_k = e^{s_k} / \sum_j e^{s_j}$
+- Cross-entropy loss for one reading: $-\ln p_{\text{true class}}$
+
+**Find:** the three probabilities, the network's answer, and the loss for this reading.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Exponentials.** $e^{2.0} = 7.389$, $e^{0.5} = 1.649$, $e^{-1.0} = 0.368$. Their sum is 9.406. ✅
+
+2. **Probabilities.** Normal $7.389/9.406 = 0.786$, warning $1.649/9.406 = 0.175$, critical $0.368/9.406 = 0.039$. They add to 1. ✅
+
+3. **Answer of the network.** The highest probability is normal, so the network says "normal", which is wrong. ✅
+
+4. **Loss.** The true class is warning: $-\ln 0.175 = 1.741$. Had the motor been normal, the loss would be $-\ln 0.786 = 0.241$. ✅
+
+5. **Answer and check.** <span data-check="0.786" data-unit="" data-label="Probability of normal" /> <span data-check="0.175" data-unit="" data-label="Probability of warning" /> <span data-check="0.039" data-unit="" data-label="Probability of critical" /> <span data-check="1.741" data-unit="" data-label="Cross-entropy loss" /> The network gives normal 0.786, warning 0.175 and critical 0.039, and its loss of 1.74 is large because it put little probability on the true state. Check: adding the same number to all three scores does not change the probabilities (adding 10 to each gives the same three values), so only the differences between the scores matter. ✅
+
+</Steps>
+
+</details>
+
+### Problem 3: One backpropagation step for a bearing neuron
+
+A single sigmoid neuron reads the scaled vibration and the scaled temperature of a bearing and gives the probability that it is failing. The reading below came from a bearing that did fail, so the target is 1. Take one gradient descent step with the MSE loss, as in this lesson's XOR program.
+
+**Given:**
+- Inputs $x = (0.8, 0.5)$; weights $w = (0.4, -0.2)$; bias $b = 0.1$; target $y = 1$
+- Loss $L = (y - a)^2$; learning rate 0.5
+- $\partial L/\partial a = -2(y - a)$, $\partial a/\partial z = a(1 - a)$, $\partial z/\partial w_i = x_i$, $\partial z/\partial b = 1$
+
+**Find:** the output and loss before the step, the gradients, the new weights and bias, and the output and loss after the step.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Forward pass.** $z = 0.8 \times 0.4 + 0.5 \times (-0.2) + 0.1 = 0.32$, $a = 0.5793$, $L = (1 - 0.5793)^2 = 0.1770$. ✅
+
+2. **Error at the output.** $\partial L/\partial a = -2 \times 0.4207 = -0.8414$ and $a(1 - a) = 0.2437$, so $\delta = \partial L/\partial z = -0.8414 \times 0.2437 = -0.2050$. ✅
+
+3. **Gradients.** $\partial L/\partial w_1 = -0.2050 \times 0.8 = -0.1640$, $\partial L/\partial w_2 = -0.2050 \times 0.5 = -0.1025$, $\partial L/\partial b = -0.2050$. ✅
+
+4. **Update.** $w_1 = 0.4 + 0.5 \times 0.1640 = 0.4820$, $w_2 = -0.2 + 0.5 \times 0.1025 = -0.1487$, $b = 0.1 + 0.5 \times 0.2050 = 0.2025$. ✅
+
+5. **New forward pass.** $z = 0.5138$, $a = 0.6257$, $L = 0.1401$. ✅
+
+6. **Answer and check.** <span data-check="0.5793" data-unit="" data-label="Output before the step" /> <span data-check="-0.2050" data-unit="" data-label="Delta at the output" /> <span data-check="0.4820" data-unit="" data-label="New w1" /> <span data-check="0.2025" data-unit="" data-label="New b" /> <span data-check="0.6257" data-unit="" data-label="Output after the step" /> One step raises the output from 0.579 to 0.626 and lowers the loss from 0.177 to 0.140. Check: all the gradients are negative because the output is below its target, so every number rises, and $w_1$ rises more than $w_2$ because its input is larger. The factor $a(1-a) = 0.24$ is close to the largest value of the sigmoid's slope, 0.25; far from $z = 0$ it is much smaller, which is the vanishing gradient of this lesson. ✅
+
+</Steps>
+
+</details>
+
 ## Key takeaways
 
 <InArticleAd />
