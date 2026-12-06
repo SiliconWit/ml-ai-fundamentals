@@ -660,6 +660,96 @@ A practical file name is `equipment_health_v1.0_2025-09-15.joblib`.
 In training the model saw readings from a file; in use it sees a live sensor. The firmware on the microcontroller that reads the sensor (for example an ESP32 with an ADXL345 on a pump housing) must sample at the same rate and apply the same scaling as the training data, or the model sees a different world. Log the model's score along with a few raw readings for the first weeks, so drift shows before the model starts to mislead. Any MQTT broker you run can take the events; the [anomaly node](/build/anomaly-node/) build runs a model of this kind on a real machine.
 :::
 
+## Practice problems
+
+Each problem uses the ideas of this lesson on a real machine: the data drift check, a decision tree exported to firmware, and the choice of where each decision runs.
+
+### Problem 1: A drift check after a motor change
+
+A fan's motor was replaced, and a model trained on readings from the old motor still classifies its health. The drift check compares the mean of this week's readings with the training statistics, in units of the training standard deviation, and reports any sensor that moved by more than 1.5.
+
+**Given:**
+- Training mean and standard deviation: vibration 2.0 and 0.5 g; temperature 55.0 and 6.0 °C; current 12.0 and 1.5 A; pressure 4.0 and 0.4 bar
+- This week's means: vibration 2.9 g; temperature 58.0 °C; current 13.8 A; pressure 4.2 bar
+- Assume vibration readings follow a normal (Gaussian) distribution with the same spread of 0.5 g
+
+**Find:** the shift of each sensor, the sensors reported, and the share of vibration readings above 2.5 g before and after the change.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Shifts.** Vibration $(2.9 - 2.0)/0.5 = 1.8$; temperature $(58.0 - 55.0)/6.0 = 0.5$; current $(13.8 - 12.0)/1.5 = 1.2$; pressure $(4.2 - 4.0)/0.4 = 0.5$. ✅
+
+2. **Reported.** Only vibration moved by more than 1.5. Current is the next largest at 1.2: worth watching, not yet reported. ✅
+
+3. **Readings above 2.5 g.** Before: 2.5 g is $(2.5 - 2.0)/0.5 = 1.0$ standard deviation above the mean, and the normal tail beyond 1.0 is 0.159. After: 2.5 g is $(2.5 - 2.9)/0.5 = -0.8$, and the share above it is 0.788. `scipy.stats.norm.sf` gives both values. ✅
+
+4. **Answer and check.** <span data-check="1.8" data-unit="" data-label="Vibration shift" /> <span data-check="1.2" data-unit="" data-label="Current shift" /> <span data-check="15.9" data-unit="%" data-label="Readings above 2.5 g before" /> <span data-check="78.8" data-unit="%" data-label="Readings above 2.5 g after" /> The vibration has moved 1.8 standard deviations and is reported. Readings above 2.5 g went from about 16% to about 79%, so any question the model learned about "high vibration" now answers yes for most healthy readings. Check: the new motor is healthy, so this is data drift, not a fault. Collect labelled readings from the new motor and train again, and keep the old model's version on file. ✅
+
+</Steps>
+
+</details>
+
+### Problem 2: Running an exported tree in pump firmware
+
+A small decision tree was exported to C for the microcontroller on a pump. The firmware scales each reading with the training mean and standard deviation, then walks the tree. Classes: 0 healthy, 1 degraded, 2 critical.
+
+**Given:**
+- Scaling: vibration mean 2.0 g, standard deviation 0.5 g; temperature mean 55.0 °C, standard deviation 6.0 °C
+- Tree: if scaled vibration ≤ 0.75, then (scaled temperature ≤ 1.2: healthy, else degraded); else (scaled temperature ≤ 0.3: degraded, else critical)
+- Readings: A = 2.6 g, 60.0 °C; B = 2.3 g, 64.0 °C; C = 2.9 g, 56.0 °C
+
+**Find:** the scaled values and the class of each reading.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Reading A.** $(2.6 - 2.0)/0.5 = 1.20$ and $(60.0 - 55.0)/6.0 = 0.833$. Vibration is above 0.75, temperature above 0.3: class 2, critical. ✅
+
+2. **Reading B.** $(2.3 - 2.0)/0.5 = 0.60$ and $(64.0 - 55.0)/6.0 = 1.50$. Vibration is at or below 0.75, temperature above 1.2: class 1, degraded. ✅
+
+3. **Reading C.** $(2.9 - 2.0)/0.5 = 1.80$ and $(56.0 - 55.0)/6.0 = 0.167$. Vibration is above 0.75, temperature at or below 0.3: class 1, degraded. ✅
+
+4. **Confirm with code.** The same scaling and `if` and `else` lines, compiled as C with `float` numbers, print classes 2, 1 and 1. ✅
+
+5. **Answer and check.** <span data-check="1.20" data-unit="" data-label="Scaled vibration, reading A" /> <span data-check="0.833" data-unit="" data-label="Scaled temperature, reading A" /> <span data-check="1.50" data-unit="" data-label="Scaled temperature, reading B" /> Reading A is critical, readings B and C are degraded. Check: C has the highest vibration of the three but is not critical, because the tree also needs a warm bearing; that is the joint rule a single limit misses. The scaling must match the training data exactly: if the firmware skipped it, every raw reading (even a healthy 1.6 g at 50 °C) would be far above both thresholds and land in the critical leaf. ✅
+
+</Steps>
+
+</details>
+
+### Problem 3: Where the pump's trip decision must run
+
+A pump must stop within 100 ms of an overcurrent. One design sends each current reading over Wi-Fi to the fault model on a server and waits for the answer. The other keeps a fixed trip limit in the firmware and sends the model's inputs and score to the server once per second for logging and drift checks.
+
+**Given:**
+- Firmware: sampling and filtering 1.0 ms, comparing with the limit 0.02 ms
+- Server path: sampling 1.0 ms, network round trip 180 ms typical and 900 ms for the slowest 1 in 100, server inference 8 ms
+- Log record: 64 bytes, one per second
+
+**Find:** the time to a decision in the firmware, the typical and the slow time through the server, and the log size per day and per 30 days.
+
+<details>
+<summary>**Solution**</summary>
+
+<Steps>
+
+1. **Firmware.** $1.0 + 0.02 = 1.02$ ms, well inside 100 ms. ✅
+
+2. **Server path.** Typical: $1.0 + 180 + 8 = 189$ ms. Slow: $1.0 + 900 + 8 = 909$ ms. Both are above 100 ms, and with the network down there is no answer at all. ✅
+
+3. **Log size.** $86\,400 \times 64 = 5\,529\,600$ bytes, 5.53 MB per day, and $30 \times 5.53 = 166$ MB per 30 days. ✅
+
+4. **Answer and check.** <span data-check="1.02" data-unit="ms" data-label="Time to a decision in the firmware" /> <span data-check="189" data-unit="ms" data-label="Typical time through the server" /> <span data-check="909" data-unit="ms" data-label="Slow time through the server" /> <span data-check="166" data-unit="MB" data-label="Log size per 30 days" /> The trip must run in the firmware: 1.02 ms against 189 ms in a typical case and 909 ms in a slow one. Check: the server still earns its place for what the microcontroller cannot do: keep 166 MB of history a month, run the drift check, and retrain the model. As this lesson says, the model's answer is advice, and the protecting limit is a fixed rule in the device. ✅
+
+</Steps>
+
+</details>
+
 ## Deployment Summary
 
 <InArticleAd />
